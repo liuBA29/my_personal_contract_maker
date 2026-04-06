@@ -13,8 +13,10 @@ services:
     volumes:
       # Сгенерированные договоры и акты появятся в папке output/ на хосте
       - ./output:/app/output
-      # Шаблоны .docx (если есть в templates/)
-      - ./templates:/app/templates:ro
+      # Веб-статика (index.html, css): правки на хосте без пересборки образа
+      - ./static:/app/static:ro
+      # SQLite (справочник работ)
+      - ./data:/app/data
     environment:
       - PYTHONUNBUFFERED=1
     restart: unless-stopped

@@ -4,27 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Договор и акт — генератор</title>
-  <style>
-    :root { --bg: #1a1b26; --card: #24283b; --text: #c0caf5; --muted: #565f89; --accent: #7aa2f7; --ok: #9ece6a; --err: #f7768e; }
-    * { box-sizing: border-box; }
-    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1.5rem; line-height: 1.5; }
-    .wrap { max-width: 720px; margin: 0 auto; }
-    h1 { font-size: 1.5rem; margin: 0 0 1rem; color: var(--accent); }
-    section { background: var(--card); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
-    section h2 { font-size: 1rem; margin: 0 0 0.75rem; color: var(--muted); font-weight: 600; }
-    label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; color: var(--muted); }
-    input, textarea { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 0.95rem; margin-bottom: 0.75rem; }
-    textarea { min-height: 80px; resize: vertical; }
-    button { background: var(--accent); color: var(--bg); border: none; padding: 0.6rem 1.2rem; border-radius: 6px; font-size: 1rem; font-weight: 600; cursor: pointer; }
-    button:hover { filter: brightness(1.1); }
-    button:disabled { opacity: 0.6; cursor: not-allowed; }
-    #result { margin-top: 1rem; padding: 1rem; border-radius: 8px; display: none; }
-    #result.success { background: rgba(158, 206, 106, 0.15); border: 1px solid var(--ok); color: var(--ok); }
-    #result.error { background: rgba(247, 118, 142, 0.15); border: 1px solid var(--err); color: var(--err); }
-    #result a { color: var(--accent); }
-    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-    @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } }
-  </style>
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
 </head>
 <body>
   <div class="wrap">
@@ -43,18 +23,31 @@
             <input type="text" name="doc_date" placeholder="09.02.2026">
           </div>
         </div>
-        <div class="row2">
-          <div>
-            <label>Место заключения</label>
-            <input type="text" name="location" value="г. Минск" placeholder="г. Минск">
-          </div>
-          <div>
-            <label>Сумма (руб)</label>
-            <input type="number" name="total_cost" value="500" min="0" step="0.01" placeholder="500">
-          </div>
+        <div>
+          <label>Сумма (руб)</label>
+          <input type="number" name="total_cost" value="500" min="0" step="0.01" placeholder="500">
         </div>
-        <label>Перечень работ (каждая с новой строки или через «;»)</label>
-        <textarea name="work_list" placeholder="Консультации&#10;Разработка макетов">Услуги по договору</textarea>
+
+        <fieldset class="payment-fieldset">
+          <legend class="payment-legend">Условия оплаты</legend>
+          <div class="payment-options">
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_25"> Предоплата 25%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_50"> Предоплата 50%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_100" checked> Предоплата 100%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="postpay"> Постоплата (по акту)</label>
+          </div>
+        </fieldset>
+
+        <div class="completion-block">
+          <label for="work_days">Срок выполнения работ, рабочих дней (п. 4 договора)</label>
+          <input type="number" name="work_days" id="work_days" value="7" min="1" max="365" step="1" inputmode="numeric">
+          <p class="field-hint">Укажи только число дней: в договор подставится формулировка (предоплата — от поступления предоплаты; постоплата — от подписания договора и про акт / мотивированный отказ).</p>
+        </div>
+
+        <h3 class="subsection-title">Перечень работ</h3>
+        <p class="subsection-hint">Выберите позиции из справочника в отдельном окне — список может быть длинным.</p>
+        <p id="worksSummary" class="works-summary">Ничего не выбрано.</p>
+        <button type="button" id="btnOpenWorks" class="btn-secondary open-works-btn">Выбрать работы…</button>
       </section>
 
       <section>
@@ -97,6 +90,21 @@
     <div id="result"></div>
   </div>
 
+  <dialog id="worksDialog" class="works-dialog" aria-labelledby="worksDialogTitle">
+    <div class="works-dialog-panel">
+      <h3 id="worksDialogTitle">Перечень работ</h3>
+      <p class="subsection-hint">Добавляйте названия в справочник и отмечайте галочками, что входит в этот договор.</p>
+      <div class="work-add-row">
+        <input type="text" id="newWorkTitle" placeholder="Название работы" autocomplete="off">
+        <button type="button" id="btnAddWork" class="btn-secondary">Добавить в справочник</button>
+      </div>
+      <div id="workCatalog" class="work-catalog" aria-live="polite"></div>
+      <div class="works-dialog-actions">
+        <button type="button" id="btnCloseWorks" class="btn-dialog-ok">Готово</button>
+      </div>
+    </div>
+  </dialog>
+
   <script>
     (function setToday() {
       var d = new Date();
@@ -107,6 +115,133 @@
     const form = document.getElementById('form');
     const result = document.getElementById('result');
     const btn = document.getElementById('btn');
+    const workCatalog = document.getElementById('workCatalog');
+    const newWorkTitle = document.getElementById('newWorkTitle');
+    const btnAddWork = document.getElementById('btnAddWork');
+    const worksDialog = document.getElementById('worksDialog');
+    const btnOpenWorks = document.getElementById('btnOpenWorks');
+    const btnCloseWorks = document.getElementById('btnCloseWorks');
+
+    function updateWorksSummary() {
+      const el = document.getElementById('worksSummary');
+      if (!el) return;
+      let n = 0;
+      document.querySelectorAll('input.work-pick:checked').forEach(function () { n++; });
+      if (!n) {
+        el.textContent = 'Ничего не выбрано.';
+        return;
+      }
+      el.textContent = 'Отмечено: ' + n;
+    }
+
+    async function loadWorks() {
+      const checkedTitles = new Set();
+      document.querySelectorAll('input.work-pick:checked').forEach(function (cb) {
+        var t = (cb.dataset.title || '').trim();
+        if (t) checkedTitles.add(t);
+      });
+      try {
+        const r = await fetch('/api/works');
+        if (!r.ok) throw new Error('works');
+        const items = await r.json();
+        workCatalog.innerHTML = '';
+        if (!items.length) {
+          const p = document.createElement('p');
+          p.className = 'work-catalog-empty';
+          p.textContent = 'Справочник пуст — добавьте первую работу выше.';
+          workCatalog.appendChild(p);
+          updateWorksSummary();
+          return;
+        }
+        items.forEach(function (w) {
+          const row = document.createElement('div');
+          row.className = 'work-row';
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.className = 'work-pick';
+          cb.dataset.title = w.title;
+          cb.id = 'work-' + w.id;
+          cb.checked = checkedTitles.has(w.title);
+          const lab = document.createElement('label');
+          lab.htmlFor = 'work-' + w.id;
+          lab.textContent = w.title;
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'work-del';
+          del.setAttribute('aria-label', 'Удалить из справочника');
+          del.textContent = '×';
+          del.dataset.id = String(w.id);
+          row.appendChild(cb);
+          row.appendChild(lab);
+          row.appendChild(del);
+          workCatalog.appendChild(row);
+        });
+        workCatalog.querySelectorAll('.work-del').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            const id = b.dataset.id;
+            try {
+              const rr = await fetch('/api/works/' + encodeURIComponent(id), { method: 'DELETE' });
+              if (rr.ok) await loadWorks();
+            } catch (e) {}
+          });
+        });
+      } catch (e) {
+        workCatalog.innerHTML = '<p class="work-catalog-empty">Не удалось загрузить справочник.</p>';
+      }
+      updateWorksSummary();
+    }
+
+    workCatalog.addEventListener('change', function (ev) {
+      var t = ev.target;
+      if (t && t.classList && t.classList.contains('work-pick')) {
+        updateWorksSummary();
+      }
+    });
+
+    btnOpenWorks.addEventListener('click', function () {
+      worksDialog.showModal();
+      loadWorks();
+    });
+
+    btnCloseWorks.addEventListener('click', function () {
+      worksDialog.close();
+    });
+
+    worksDialog.addEventListener('close', function () {
+      updateWorksSummary();
+    });
+
+    btnAddWork.addEventListener('click', async function () {
+      const title = (newWorkTitle.value || '').trim();
+      if (!title) return;
+      btnAddWork.disabled = true;
+      try {
+        const r = await fetch('/api/works', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: title })
+        });
+        if (r.ok) {
+          newWorkTitle.value = '';
+          await loadWorks();
+        }
+      } catch (e) {}
+      btnAddWork.disabled = false;
+    });
+
+    loadWorks();
+
+    function workListFromCatalog() {
+      const lines = [];
+      const seen = new Set();
+      document.querySelectorAll('input.work-pick:checked').forEach(function (cb) {
+        var t = (cb.dataset.title || '').trim();
+        if (!t || seen.has(t)) return;
+        seen.add(t);
+        lines.push(t);
+      });
+      return lines.length ? lines.join('\n') : '';
+    }
 
     function showResult(ok, message, contractFile, actFile) {
       result.style.display = 'block';
@@ -144,9 +279,10 @@
       const body = {
         contract_number: fd.get('contract_number') || '1',
         doc_date: fd.get('doc_date') || '',
-        location: fd.get('location') || 'г. Минск',
         total_cost: parseFloat(fd.get('total_cost')) || 500,
-        work_list: fd.get('work_list') || 'Услуги по договору',
+        payment_mode: fd.get('payment_mode') || 'prepay_100',
+        work_days: parseInt(fd.get('work_days'), 10) || 7,
+        work_list: workListFromCatalog() || 'Услуги по договору',
         customer
       };
 

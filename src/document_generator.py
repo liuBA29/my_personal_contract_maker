@@ -1,7 +1,8 @@
-# Генерация договора подряда и акта выполненных работ для самозанятой (исполнитель)
-# Содержание можно брать из образцов: сохрани obrazets-*.doc как .docx в templates/ — см. templates/README.md
+# Генерация договора подряда и акта выполненных работ для самозанятой (исполнитель).
+# Текст и оформление задаются только здесь (python-docx), без Word-шаблонов.
 
 from pathlib import Path
+
 from docx import Document
 from docx.shared import Pt, Inches
 from docx.enum.text import WD_PARAGRAPH_ALIGNMENT
@@ -14,7 +15,6 @@ from src.config import (
     BASIS,
     BANK_DATA,
     OUTPUT_DIR,
-    TEMPLATES_DIR,
 )
 
 
@@ -26,27 +26,6 @@ def _style_doc(doc):
     for section in doc.sections:
         section.left_margin = Inches(0.7)
         section.right_margin = Inches(0.5)
-
-
-def _replace_in_doc(doc, replacements):
-    """Подставляет в документе все {{KEY}} на значения из словаря replacements."""
-    for p in doc.paragraphs:
-        text = p.text
-        for key, value in replacements.items():
-            text = text.replace("{{" + key + "}}", str(value))
-        if text != p.text:
-            p.clear()
-            p.add_run(text)
-    for table in doc.tables:
-        for row in table.rows:
-            for cell in row.cells:
-                for p in cell.paragraphs:
-                    text = p.text
-                    for key, value in replacements.items():
-                        text = text.replace("{{" + key + "}}", str(value))
-                    if text != p.text:
-                        p.clear()
-                        p.add_run(text)
 
 
 def _customer_requisites(customer):
@@ -62,6 +41,91 @@ def _customer_requisites(customer):
 
 def _executor_requisites():
     return f"ИНН: {INN}\n{ADDRESS}\n{BANK_DATA}".strip() if BANK_DATA else f"ИНН: {INN}\n{ADDRESS}"
+
+
+def _ru_genitive_for_days(n: int) -> str:
+    """Родительный падеж числительного для контекста «N рабочих дней» (как 7(семи), 10(десяти))."""
+    n = max(1, min(int(n), 365))
+    if n <= 10:
+        return (
+            "одного",
+            "двух",
+            "трёх",
+            "четырёх",
+            "пяти",
+            "шести",
+            "семи",
+            "восьми",
+            "девяти",
+            "десяти",
+        )[n - 1]
+    if n < 20:
+        return (
+            "одиннадцати",
+            "двенадцати",
+            "тринадцати",
+            "четырнадцати",
+            "пятнадцати",
+            "шестнадцати",
+            "семнадцати",
+            "восемнадцати",
+            "девятнадцати",
+        )[n - 11]
+    tens = (n // 10) * 10
+    u = n % 10
+    if n >= 100:
+        return num2words(n, lang="ru", to="cardinal")
+    tens_word = {
+        20: "двадцати",
+        30: "тридцати",
+        40: "сорока",
+        50: "пятидесяти",
+        60: "шестидесяти",
+        70: "семидесяти",
+        80: "восьмидесяти",
+        90: "девяноста",
+    }.get(tens)
+    if tens_word is None:
+        return num2words(n, lang="ru", to="cardinal")
+    if u == 0:
+        return tens_word
+    return f"{tens_word} {_ru_genitive_for_days(u)}"
+
+
+def _work_days_duration_phrase(work_days: int) -> str:
+    """Фрагмент «в течение … рабочих дней/дня» для п. 4."""
+    n = max(1, min(int(work_days), 365))
+    if n == 1:
+        return "в течение одного рабочего дня"
+    gw = _ru_genitive_for_days(n)
+    if n % 100 in (11, 12, 13, 14):
+        tail = "рабочих дней"
+    elif n % 10 == 1:
+        tail = "рабочего дня"
+    elif n % 10 in (2, 3, 4):
+        tail = "рабочих дня"
+    else:
+        tail = "рабочих дней"
+    return f"в течение {n} ({gw}) {tail}"
+
+
+def _paragraph_4_completion(work_days: int, is_prepay: bool, payment_percent: int = 100) -> str:
+    """Полный текст пункта 4 договора."""
+    dur = _work_days_duration_phrase(work_days)
+    if is_prepay:
+        pct = int(payment_percent) if payment_percent else 100
+        body = (
+            f"{dur} с момента поступления {pct}% предоплаты на счёт Исполнителя. "
+            "Сроки могут быть продлены по согласованию сторон."
+        )
+    else:
+        body = (
+            f"{dur} с момента подписания настоящего договора. "
+            "Окончание работ и их приёмка оформляются подписанием акта сдачи-приемки выполненных работ либо направлением "
+            "Заказчиком мотивированного отказа от приемки работ в порядке и сроки, установленные настоящим договором. "
+            "Сроки могут быть продлены по согласованию сторон."
+        )
+    return f"4. Окончание работ: {body}"
 
 
 def _add_requisites_and_signatures(doc, customer, executor_short_name, customer_short_name):
@@ -113,97 +177,30 @@ def _add_requisites_and_signatures(doc, customer, executor_short_name, customer_
     sig.cell(0, 1).paragraphs[0].runs[0].font.size = Pt(9)
 
 
-# Имена файлов шаблонов в templates/
-CONTRACT_TEMPLATE_NAME = "dogovor-podryada.docx"
-ACT_TEMPLATE_NAME = "akt.docx"
-
-
 def generate_contract(
     customer,
     work_list,
     contract_number,
     doc_date,
-    location,
     total_cost,
     payment_percent=100,
     is_prepay=True,
+    work_days=7,
     save_dir=None,
 ):
-    """
-    Генерирует договор подряда (docx).
-    Если в templates/ есть dogovor-podryada.docx — подставляет данные в него; иначе собирает документ по встроенному тексту.
-    """
-    template_path = TEMPLATES_DIR / CONTRACT_TEMPLATE_NAME
-    if template_path.exists():
-        return _generate_contract_from_template(
-            template_path, customer, work_list, contract_number, doc_date,
-            location, total_cost, payment_percent, is_prepay, save_dir,
-        )
+    """Генерирует договор подряда (docx) — типовой текст в коде.
+    work_days — число рабочих дней для п. 4 (окончание работ); текст формулируется автоматически."""
     return _generate_contract_builtin(
-        customer, work_list, contract_number, doc_date, location, total_cost,
-        payment_percent, is_prepay, save_dir,
+        customer,
+        work_list,
+        contract_number,
+        doc_date,
+        total_cost,
+        payment_percent,
+        is_prepay,
+        work_days,
+        save_dir,
     )
-
-
-def _generate_contract_from_template(
-    template_path,
-    customer,
-    work_list,
-    contract_number,
-    doc_date,
-    location,
-    total_cost,
-    payment_percent,
-    is_prepay,
-    save_dir,
-):
-    """Генерация договора из .docx-шаблона (содержание из образца)."""
-    rubles = int(total_cost)
-    sum_words = num2words(rubles, lang="ru", to="cardinal").capitalize()
-    if is_prepay and payment_percent == 100:
-        payment_terms = (
-            "Заказчик производит 100% предоплату работ в течение 5(пяти) рабочих дней "
-            "с момента подписания сторонами настоящего договора."
-        )
-    elif is_prepay and payment_percent:
-        payment_terms = (
-            f"Заказчик производит {payment_percent}% предоплату в течение 5(пяти) рабочих дней "
-            "с момента подписания договора. Оставшаяся часть — в течение 5(пяти) банковских дней "
-            "после подписания Акта сдачи-приемки работ (Приложение 2)."
-        )
-    else:
-        payment_terms = (
-            "Заказчик производит оплату в течение 5(пяти) банковских дней после подписания "
-            "сторонами Акта сдачи-приемки работ (Приложение 2)."
-        )
-    rep_pos = customer.get("rep_position", "")
-    rep_name = customer.get("rep_name", "")
-    customer_rep = f"{rep_pos} {rep_name}".strip()
-    replacements = {
-        "CONTRACT_NUMBER": contract_number,
-        "DOC_DATE": doc_date,
-        "LOCATION": location,
-        "CUSTOMER_ORG": customer.get("org_name", ""),
-        "CUSTOMER_REP": customer_rep,
-        "CUSTOMER_BASIS": customer.get("basis", ""),
-        "EXECUTOR_NAME": FULL_NAME,
-        "EXECUTOR_BASIS": BASIS,
-        "WORK_LIST": "\n".join(f"{i}. {w}" for i, w in enumerate(work_list, 1)),
-        "TOTAL_COST": f"{total_cost:.2f}",
-        "TOTAL_COST_WORDS": sum_words,
-        "PAYMENT_TERMS": payment_terms,
-        "EXECUTOR_REQUISITES": _executor_requisites(),
-        "CUSTOMER_REQUISITES": _customer_requisites(customer),
-        "SIGNATURE_EXECUTOR": FULL_NAME,
-        "SIGNATURE_CUSTOMER": customer.get("short_name", customer.get("rep_name", "")),
-    }
-    doc = Document(template_path)
-    _replace_in_doc(doc, replacements)
-    save_dir = Path(save_dir or OUTPUT_DIR)
-    save_dir.mkdir(parents=True, exist_ok=True)
-    out_path = save_dir / f"contract_{contract_number}.docx"
-    doc.save(out_path)
-    return str(out_path)
 
 
 def _generate_contract_builtin(
@@ -211,10 +208,10 @@ def _generate_contract_builtin(
     work_list,
     contract_number,
     doc_date,
-    location,
     total_cost,
     payment_percent=100,
     is_prepay=True,
+    work_days=7,
     save_dir=None,
 ):
     """Договор подряда — встроенный текст (типовой)."""
@@ -226,7 +223,7 @@ def _generate_contract_builtin(
     p.runs[0].font.size = Pt(11)
     p.runs[0].font.bold = True
 
-    # Дата и место
+    # Шапка: город и дата (не путать с отдельным пунктом договора про место выполнения работ)
     tbl = doc.add_table(rows=1, cols=2)
     tbl.cell(0, 0).text = "г. Минск"
     tbl.cell(0, 0).paragraphs[0].runs[0].font.size = Pt(10)
@@ -257,52 +254,50 @@ def _generate_contract_builtin(
     for idx, work in enumerate(work_list, 1):
         doc.add_paragraph(f"1.{idx}. {work}.", style="Normal").paragraph_format.space_after = Pt(0)
 
-    # п.2 Место
-    doc.add_paragraph(f"2. Место проведения работ: {location}.", style="Normal").paragraph_format.space_after = Pt(0)
-
-    # п.3 Стоимость
+    # п.2 Стоимость
     rubles = int(total_cost)
     sum_words = num2words(rubles, lang="ru", to="cardinal")
     doc.add_paragraph(
-        f"3. Стоимость работ, согласно Приложению 1 к настоящему договору, составляет {total_cost:.2f} "
+        f"2. Стоимость работ, согласно Приложению 1 к настоящему договору, составляет {total_cost:.2f} "
         f"({sum_words.capitalize()} белорусских рублей 00 коп.). Без НДС.",
         style="Normal",
     ).paragraph_format.space_after = Pt(0)
 
-    # п.4 Оплата
+    # п.3 Оплата
     if is_prepay and payment_percent == 100:
         pay_text = (
-            "4. Условия оплаты: Заказчик производит 100% предоплату работ в течение 5(пяти) рабочих дней "
+            "3. Условия оплаты: Заказчик производит 100% предоплату работ в течение 5(пяти) рабочих дней "
             "с момента подписания сторонами настоящего договора."
         )
     elif is_prepay and payment_percent:
         pay_text = (
-            f"4. Условия оплаты: Заказчик производит {payment_percent}% предоплату в течение 5(пяти) рабочих дней "
+            f"3. Условия оплаты: Заказчик производит {payment_percent}% предоплату в течение 5(пяти) рабочих дней "
             "с момента подписания договора. Оставшаяся часть — в течение 5(пяти) банковских дней после подписания "
             "Акта сдачи-приемки работ (Приложение 2)."
         )
     else:
         pay_text = (
-            "4. Условия оплаты: Заказчик производит оплату в течение 5(пяти) банковских дней после подписания "
+            "3. Условия оплаты: Заказчик производит оплату в течение 5(пяти) банковских дней после подписания "
             "сторонами Акта сдачи-приемки работ (Приложение 2)."
         )
     doc.add_paragraph(pay_text, style="Normal").paragraph_format.space_after = Pt(0)
 
-    # п.5 Срок
-    doc.add_paragraph(
-        "5. Окончание работ: в течение 7(семи) рабочих дней с момента поступления предоплаты на счёт Исполнителя "
-        "(или с момента подписания договора при оплате по факту). Сроки могут быть продлены по согласованию сторон.",
-        style="Normal",
-    ).paragraph_format.space_after = Pt(0)
+    try:
+        wd = int(work_days)
+    except (TypeError, ValueError):
+        wd = 7
+    wd = max(1, min(wd, 365))
+    term_text = _paragraph_4_completion(wd, is_prepay, payment_percent)
+    doc.add_paragraph(term_text, style="Normal").paragraph_format.space_after = Pt(0)
 
     doc.add_paragraph(
-        "6. Заказчик в день получения акта сдачи-приемки работ обязан вернуть Исполнителю подписанный акт "
+        "5. Заказчик в день получения акта сдачи-приемки работ обязан вернуть Исполнителю подписанный акт "
         "или мотивированный отказ от приемки.",
         style="Normal",
     ).paragraph_format.space_after = Pt(0)
 
     doc.add_paragraph(
-        "7. По всем остальным вопросам стороны руководствуются действующим законодательством Республики Беларусь.",
+        "6. По всем остальным вопросам стороны руководствуются действующим законодательством Республики Беларусь.",
         style="Normal",
     ).paragraph_format.space_after = Pt(0)
 
@@ -378,50 +373,10 @@ def generate_act(
     total_cost,
     save_dir=None,
 ):
-    """
-    Генерирует акт сдачи-приемки работ (docx).
-    Если в templates/ есть akt.docx — подставляет данные в него; иначе — встроенный текст.
-    """
-    template_path = TEMPLATES_DIR / ACT_TEMPLATE_NAME
-    if template_path.exists():
-        return _generate_act_from_template(
-            template_path, customer, work_list, contract_number, doc_date, act_date, total_cost, save_dir,
-        )
+    """Генерирует акт сдачи-приемки работ (docx) — типовой текст в коде."""
     return _generate_act_builtin(
         customer, work_list, contract_number, doc_date, act_date, total_cost, save_dir,
     )
-
-
-def _generate_act_from_template(
-    template_path, customer, work_list, contract_number, doc_date, act_date, total_cost, save_dir,
-):
-    """Акт из .docx-шаблона (содержание из образца)."""
-    rubles = int(total_cost)
-    sum_words = num2words(rubles, lang="ru", to="cardinal").capitalize()
-    replacements = {
-        "CONTRACT_NUMBER": contract_number,
-        "DOC_DATE": doc_date,
-        "ACT_DATE": act_date,
-        "CUSTOMER_ORG": customer.get("org_name", ""),
-        "CUSTOMER_REP": f"{customer.get('rep_position', '')} {customer.get('rep_name', '')}".strip(),
-        "CUSTOMER_BASIS": customer.get("basis", ""),
-        "EXECUTOR_NAME": FULL_NAME,
-        "EXECUTOR_BASIS": BASIS,
-        "WORK_LIST": "\n".join(f"{i}. {w}" for i, w in enumerate(work_list, 1)),
-        "TOTAL_COST": f"{total_cost:.2f}",
-        "TOTAL_COST_WORDS": sum_words,
-        "EXECUTOR_REQUISITES": _executor_requisites(),
-        "CUSTOMER_REQUISITES": _customer_requisites(customer),
-        "SIGNATURE_EXECUTOR": FULL_NAME,
-        "SIGNATURE_CUSTOMER": customer.get("short_name", customer.get("rep_name", "")),
-    }
-    doc = Document(template_path)
-    _replace_in_doc(doc, replacements)
-    save_dir = Path(save_dir or OUTPUT_DIR)
-    save_dir.mkdir(parents=True, exist_ok=True)
-    out_path = save_dir / f"act_{contract_number}.docx"
-    doc.save(out_path)
-    return str(out_path)
 
 
 def _generate_act_builtin(

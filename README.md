@@ -77,7 +77,7 @@ my_personal_contract_maker/
 
 **Запуск:** из корня проекта выполнить `python main.py` — сгенерируются демо-договор и акт в `output/`.
 
-**Содержание из твоих образцов:** файлы `obrazets-dogovora-podryada-ch1.doc` и `obrazets-acta-ch1.doc` в корне — формат .doc программа не умеет читать. Чтобы использовать их текст один в один: открой каждый в Word → «Сохранить как» → формат **.docx** и сохрани в папку **templates/** с именами **dogovor-podryada.docx** и **akt.docx**. Тогда генератор будет подставлять данные в твой текст. В шаблоне можно заменить изменяемые места на метки вида `{{CONTRACT_NUMBER}}`, `{{DOC_DATE}}` и т.д. — см. **templates/README.md**.
+Текст договора и акта задаётся в коде **`src/document_generator.py`** (без Word-шаблонов). Файлы `obrazets-*.doc` в корне, если есть, можно использовать только как **образец для ручного редактирования** текста в коде.
 
 ---
 
@@ -86,7 +86,7 @@ my_personal_contract_maker/
 В проекте лежит **test_ai_assistant.json** — экспорт workflow с ИИ-агентом в n8n. В него добавлен тул **Create Contract Tool**: агент умеет вызывать API для генерации договора и акта.
 
 **Что сделано в workflow:**
-- Нода **Create Contract Tool** (HTTP Request Tool): отправляет POST на `http://localhost:8000/api/generate` с телом: номер договора, дата, место, сумма, список работ (строка через «;»), данные заказчика.
+- Нода **Create Contract Tool** (HTTP Request Tool): отправляет POST на `http://localhost:8000/api/generate` с телом: номер договора, дата, сумма, список работ, условия оплаты, данные заказчика.
 - В системном сообщении агента добавлено описание: когда использовать Tavily, когда — тул договора; агент должен запросить у пользователя недостающие данные и вызвать тул.
 
 **Как запустить API (чтобы тул в n8n подключался):**
@@ -118,7 +118,7 @@ my_personal_contract_maker/
 
 **Шаги:**
 
-1. **Скопируй проект на сервер** (git clone или архив с папкой проекта). Нужны: `api.py`, `main.py`, папки `src/`, `static/`, `templates/` (и шаблоны .docx, если есть), `requirements.txt`, `Dockerfile`, `compose.yaml`, `env.example`.
+1. **Скопируй проект на сервер** (git clone или архив с папкой проекта). Нужны: `api.py`, `main.py`, папки `src/`, `static/`, `requirements.txt`, `Dockerfile`, `compose.yaml`, `env.example`.
 
 2. **На сервере создай `.env`** из `env.example` и заполни реквизиты (ФИО, ИНН, адрес, банк).
 
