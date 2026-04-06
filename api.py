@@ -8,6 +8,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.config import OUTPUT_DIR, BASE_DIR
 from src.document_generator import generate_contract, generate_act
@@ -20,6 +21,13 @@ app.add_middleware(
     allow_origins=["*"],
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+# Статика до остальных маршрутов — так надёжнее отдаётся /static/... (в т.ч. в Docker)
+app.mount(
+    "/static",
+    StaticFiles(directory=str(BASE_DIR / "static")),
+    name="static",
 )
 
 # Шаблон заказчика по умолчанию
