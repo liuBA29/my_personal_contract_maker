@@ -1,0 +1,25 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Секреты и персональные данные (реквизиты)
+.env
+
+# Сгенерированные документы (по желанию можно убрать и хранить в репо)
+output/
+
+# OS
+.DS_Store
+Thumbs.db

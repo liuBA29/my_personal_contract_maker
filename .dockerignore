@@ -1,0 +1,15 @@
+# Не копировать в образ
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+.git/
+.idea/
+.vscode/
+output/
+.env
+*.doc
+test_ai_assistant.json
+README.md
+run_api.py

@@ -1,0 +1,20 @@
+# API генерации договоров для n8n
+# Запуск: docker compose up -d
+# Остановка: docker compose down
+
+services:
+  api:
+    build: .
+    container_name: contract_maker_api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      # Сгенерированные договоры и акты появятся в папке output/ на хосте
+      - ./output:/app/output
+      # Шаблоны .docx (если есть в templates/)
+      - ./templates:/app/templates:ro
+    environment:
+      - PYTHONUNBUFFERED=1
+    restart: unless-stopped

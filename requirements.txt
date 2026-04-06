@@ -1,0 +1,8 @@
+# Минимум для генерации договоров и актов (docx)
+python-docx==1.1.2
+python-dotenv==1.1.0
+num2words==0.5.14
+
+# API для n8n (Create Contract Tool)
+fastapi==0.115.6
+uvicorn[standard]==0.34.0

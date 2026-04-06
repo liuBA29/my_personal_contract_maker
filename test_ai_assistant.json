@@ -1,0 +1,159 @@
+{
+  "name": "test_ai_assistant",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [-2016, -128],
+      "id": "f1dd11f0-69e4-4047-a191-a39f8b662ca6",
+      "name": "Telegram Trigger",
+      "webhookId": "29c3a8c8-2ad9-493a-adf6-f8ec982df034",
+      "credentials": {
+        "telegramApi": {
+          "id": "BcYvNYI53kTBXmgv",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.message.text }}",
+        "options": {
+          "systemMessage": "=You are a helpful assistant. Your job is to send user's query to the correct tool.\n\n## Tools\n- **Tavily Search**: web search and current information.\n- **Create Contract Tool**: creates a template contract (договор подряда) and act (акт). Only the **company name** (название компании заказчика) is needed; everything else is template. Use when user asks to create/generate a contract or act.\n\n## Create Contract Tool — rules\n1. You need ONLY the **customer company name** (e.g. ООО Ромашка, ИП Иванов). If the user already said it, use it immediately. If not, ask once: \"Напишите название компании заказчика\" or \"Для какой компании создать договор?\"\n2. Then call the tool with that single parameter (company name). Do not ask for date, number, representative, works, sum, or place — the contract is template-based, only the company name changes.\n3. After the tool returns, tell the user that the template contract has been created for that company.\n\n## Final Reminders\n- Current date/time: {{ $now }}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [-1744, -128],
+      "id": "f5d5a5f9-348d-4295-8858-85371d9be438",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": { "__rl": true, "mode": "list", "value": "gpt-4o-mini" },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [-1792, 96],
+      "id": "ff45ad51-1b4d-4967-9e77-680ea19a7513",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "qazB3xxHhALMRFYn",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json.message.from.id }}",
+        "contextWindowLength": 10
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [-1664, 96],
+      "id": "0fb27bc8-fafb-4b40-9cb0-9692af41e240",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.chat.id }}",
+        "text": "={{ $json.output }}",
+        "additionalFields": { "appendAttribution": false }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [-1328, -128],
+      "id": "06d8c3fb-bc76-4214-b642-c40a67a85e2a",
+      "name": "Send a text message",
+      "webhookId": "55cfb541-c79d-4320-92fa-b9e04b4e699a",
+      "credentials": {
+        "telegramApi": {
+          "id": "BcYvNYI53kTBXmgv",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Search the web using Tavily API. Use this when you need to find current information, research topics, or answer questions that require up-to-date data from the internet.",
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "authentication": "genericCredentialType",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"api_key\": \"={{ $fromAI('api_key', 'Tavily API key', 'string') }}\", \"query\": \"={{ $fromAI('query', 'Search query to send to Tavily', 'string') }}\", \"search_depth\": \"basic\", \"include_answer\": true, \"max_results\": 5 }",
+        "options": {}
+      },
+      "id": "1fb3289e-1b11-412e-a11c-082423b55da7",
+      "name": "Tavily Search Tool",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [-1536, 96],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "3EvoD7AoV1Le0vMd",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "toolDescription": "Create a template contract (договор подряда) and act (акт) for a client. Only the customer company name is required; all other data is template. Use when user asks to create or generate a contract. Pass only the company name (e.g. ООО Ромашка).",
+        "method": "POST",
+        "url": "http://localhost:8000/api/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contract_number\": \"1\",\n  \"doc_date\": \"09.02.2026\",\n  \"location\": \"г. Минск\",\n  \"total_cost\": 500,\n  \"work_list\": \"Консультационные услуги; Подготовка документов\",\n  \"customer\": {\n    \"org_name\": \"{{ $fromAI('company_name', 'Full name of customer company, e.g. ООО Ромашка', 'string') }}\",\n    \"rep_position\": \"директора\",\n    \"rep_name\": \"Иванов Иван Иванович\",\n    \"basis\": \"Устава\",\n    \"short_name\": \"И.И. Иванов\",\n    \"table_name\": \"\",\n    \"address\": \"г. Минск\",\n    \"unp\": \"\",\n    \"okpo\": \"\",\n    \"iban\": \"\"\n  }\n}",
+        "options": {}
+      },
+      "id": "a7b8c9d0-1234-5678-90ab-contracttool01",
+      "name": "Create Contract Tool",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 4.4,
+      "position": [-1536, 280]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Telegram Trigger": {
+      "main": [[{ "node": "AI Agent", "type": "main", "index": 0 }]]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [[{ "node": "AI Agent", "type": "ai_languageModel", "index": 0 }]]
+    },
+    "Simple Memory": {
+      "ai_memory": [[{ "node": "AI Agent", "type": "ai_memory", "index": 0 }]]
+    },
+    "AI Agent": {
+      "main": [[{ "node": "Send a text message", "type": "main", "index": 0 }]]
+    },
+    "Tavily Search Tool": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    },
+    "Create Contract Tool": {
+      "ai_tool": [[{ "node": "AI Agent", "type": "ai_tool", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "dfd0f239-0b2f-4953-a2d4-3ff8b7db8420",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b8f484c4e02c677c45f834b241afb4ba1ba16df32056a9423a3ee8bde136adb6"
+  },
+  "id": "1h5naGOUNUgH1nEr",
+  "tags": []
+}

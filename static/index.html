@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Договор и акт — генератор</title>
+  <style>
+    :root { --bg: #1a1b26; --card: #24283b; --text: #c0caf5; --muted: #565f89; --accent: #7aa2f7; --ok: #9ece6a; --err: #f7768e; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 1.5rem; line-height: 1.5; }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    h1 { font-size: 1.5rem; margin: 0 0 1rem; color: var(--accent); }
+    section { background: var(--card); border-radius: 10px; padding: 1.25rem; margin-bottom: 1rem; }
+    section h2 { font-size: 1rem; margin: 0 0 0.75rem; color: var(--muted); font-weight: 600; }
+    label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; color: var(--muted); }
+    input, textarea { width: 100%; padding: 0.5rem 0.6rem; border: 1px solid var(--muted); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 0.95rem; margin-bottom: 0.75rem; }
+    textarea { min-height: 80px; resize: vertical; }
+    button { background: var(--accent); color: var(--bg); border: none; padding: 0.6rem 1.2rem; border-radius: 6px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+    button:hover { filter: brightness(1.1); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    #result { margin-top: 1rem; padding: 1rem; border-radius: 8px; display: none; }
+    #result.success { background: rgba(158, 206, 106, 0.15); border: 1px solid var(--ok); color: var(--ok); }
+    #result.error { background: rgba(247, 118, 142, 0.15); border: 1px solid var(--err); color: var(--err); }
+    #result a { color: var(--accent); }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    @media (max-width: 560px) { .row2 { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Договор подряда и акт выполненных работ</h1>
+
+    <form id="form">
+      <section>
+        <h2>Договор</h2>
+        <div class="row2">
+          <div>
+            <label>Номер договора</label>
+            <input type="text" name="contract_number" value="1" placeholder="1">
+          </div>
+          <div>
+            <label>Дата (дд.мм.гггг)</label>
+            <input type="text" name="doc_date" placeholder="09.02.2026">
+          </div>
+        </div>
+        <div class="row2">
+          <div>
+            <label>Место заключения</label>
+            <input type="text" name="location" value="г. Минск" placeholder="г. Минск">
+          </div>
+          <div>
+            <label>Сумма (руб)</label>
+            <input type="number" name="total_cost" value="500" min="0" step="0.01" placeholder="500">
+          </div>
+        </div>
+        <label>Перечень работ (каждая с новой строки или через «;»)</label>
+        <textarea name="work_list" placeholder="Консультации&#10;Разработка макетов">Услуги по договору</textarea>
+      </section>
+
+      <section>
+        <h2>Заказчик</h2>
+        <label>Название организации</label>
+        <input type="text" name="org_name" placeholder="ООО Пример">
+        <div class="row2">
+          <div>
+            <label>Должность представителя</label>
+            <input type="text" name="rep_position" value="директора" placeholder="директора">
+          </div>
+          <div>
+            <label>ФИО представителя</label>
+            <input type="text" name="rep_name" placeholder="Иванов И.И.">
+          </div>
+        </div>
+        <label>Действует на основании</label>
+        <input type="text" name="basis" value="Устава" placeholder="Устава">
+        <label>Краткое наименование (в реквизитах)</label>
+        <input type="text" name="table_name" placeholder="ООО Пример или оставить пусто">
+        <label>Адрес заказчика</label>
+        <input type="text" name="address" placeholder="г. Минск">
+        <div class="row2">
+          <div>
+            <label>УНП</label>
+            <input type="text" name="unp" placeholder="">
+          </div>
+          <div>
+            <label>ОКПО</label>
+            <input type="text" name="okpo" placeholder="">
+          </div>
+        </div>
+        <label>IBAN</label>
+        <input type="text" name="iban" placeholder="">
+      </section>
+
+      <button type="submit" id="btn">Создать договор и акт</button>
+    </form>
+
+    <div id="result"></div>
+  </div>
+
+  <script>
+    (function setToday() {
+      var d = new Date();
+      var day = ('0' + d.getDate()).slice(-2), month = ('0' + (d.getMonth() + 1)).slice(-2), year = d.getFullYear();
+      var el = document.querySelector('input[name="doc_date"]');
+      if (el && !el.value) el.value = day + '.' + month + '.' + year;
+    })();
+    const form = document.getElementById('form');
+    const result = document.getElementById('result');
+    const btn = document.getElementById('btn');
+
+    function showResult(ok, message, contractFile, actFile) {
+      result.style.display = 'block';
+      result.className = ok ? 'success' : 'error';
+      if (ok && (contractFile || actFile)) {
+        let html = message + '<br>';
+        if (contractFile) html += '<a href="/files/' + encodeURIComponent(contractFile) + '" download>Скачать договор</a>';
+        if (contractFile && actFile) html += ' &nbsp; ';
+        if (actFile) html += '<a href="/files/' + encodeURIComponent(actFile) + '" download>Скачать акт</a>';
+        result.innerHTML = html;
+      } else {
+        result.innerHTML = message;
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      btn.disabled = true;
+      result.style.display = 'none';
+
+      const fd = new FormData(form);
+      const customer = {
+        org_name: fd.get('org_name') || '',
+        rep_position: fd.get('rep_position') || 'директора',
+        rep_name: fd.get('rep_name') || '',
+        basis: fd.get('basis') || 'Устава',
+        short_name: (fd.get('rep_name') || '').replace(/\s+/g, ' ').trim() || 'Заказчик',
+        table_name: fd.get('table_name') || fd.get('org_name') || '',
+        address: fd.get('address') || '',
+        unp: fd.get('unp') || '',
+        okpo: fd.get('okpo') || '',
+        iban: fd.get('iban') || ''
+      };
+
+      const body = {
+        contract_number: fd.get('contract_number') || '1',
+        doc_date: fd.get('doc_date') || '',
+        location: fd.get('location') || 'г. Минск',
+        total_cost: parseFloat(fd.get('total_cost')) || 500,
+        work_list: fd.get('work_list') || 'Услуги по договору',
+        customer
+      };
+
+      try {
+        const r = await fetch('/api/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const data = await r.json();
+        if (data.success) {
+          showResult(true, data.message, data.contract_file, data.act_file);
+        } else {
+          showResult(false, data.error || data.detail || 'Ошибка');
+        }
+      } catch (err) {
+        showResult(false, 'Ошибка сети: ' + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
