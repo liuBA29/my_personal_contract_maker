@@ -2,18 +2,31 @@
 # Запуск: из корня проекта →  uvicorn api:app --host 0.0.0.0 --port 8000
 # Или: python run_api.py
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
-from src.config import OUTPUT_DIR, BASE_DIR
+from src.config import BASE_DIR, OUTPUT_DIR
+from src.database import get_db, init_db
 from src.document_generator import generate_contract, generate_act
+from src.models import Work
 
-app = FastAPI(title="Contract Generator API")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Contract Generator API", lifespan=lifespan)
 
 # Чтобы n8n (и браузер) могли дергать API с другого хоста
 app.add_middleware(
@@ -64,6 +77,45 @@ def _norm_customer(raw: Any) -> dict[str, str]:
     if not c.get("table_name"):
         c["table_name"] = c.get("org_name") or "Заказчик"
     return c
+
+
+class WorkCreate(BaseModel):
+    title: str = Field(..., min_length=1, max_length=500)
+
+
+class WorkRead(BaseModel):
+    id: int
+    title: str
+
+    model_config = {"from_attributes": True}
+
+
+@app.get("/api/works", response_model=list[WorkRead])
+def api_list_works(db: Session = Depends(get_db)):
+    rows = db.scalars(select(Work).order_by(Work.id)).all()
+    return rows
+
+
+@app.post("/api/works", response_model=WorkRead)
+def api_create_work(data: WorkCreate, db: Session = Depends(get_db)):
+    t = data.title.strip()
+    if not t:
+        raise HTTPException(status_code=400, detail="Пустое название")
+    w = Work(title=t)
+    db.add(w)
+    db.commit()
+    db.refresh(w)
+    return w
+
+
+@app.delete("/api/works/{work_id}")
+def api_delete_work(work_id: int, db: Session = Depends(get_db)):
+    w = db.get(Work, work_id)
+    if not w:
+        raise HTTPException(status_code=404, detail="Не найдено")
+    db.delete(w)
+    db.commit()
+    return {"ok": True}
 
 
 @app.post("/api/generate")
@@ -132,6 +184,7 @@ def index():
         raise HTTPException(status_code=404, detail="static/index.html not found")
     return FileResponse(index_path, media_type="text/html")
 
+
 @app.get("/files/{filename}")
 def download_file(filename: str):
     """Скачать сгенерированный файл из output/ (только имя файла)."""
@@ -141,6 +194,7 @@ def download_file(filename: str):
     if not path.is_file():
         raise HTTPException(status_code=404, detail="File not found")
     return FileResponse(path, filename=filename)
+
 
 @app.get("/health")
 def health():

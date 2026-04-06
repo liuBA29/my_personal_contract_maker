@@ -17,6 +17,8 @@ services:
       - ./templates:/app/templates:ro
       # Веб-статика (index.html, css): правки на хосте без пересборки образа
       - ./static:/app/static:ro
+      # SQLite (справочник работ)
+      - ./data:/app/data
     environment:
       - PYTHONUNBUFFERED=1
     restart: unless-stopped
