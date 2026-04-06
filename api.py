@@ -79,6 +79,30 @@ def _norm_customer(raw: Any) -> dict[str, str]:
     return c
 
 
+def _parse_payment(body: dict) -> tuple[int, bool]:
+    """Возвращает (payment_percent, is_prepay) для generate_contract."""
+    raw = body.get("payment_mode")
+    if isinstance(raw, str):
+        m = raw.strip().lower().replace(" ", "").replace("%", "")
+        if m in ("postpay", "post", "postpayment"):
+            return 0, False
+        if m in ("prepay_25", "25"):
+            return 25, True
+        if m in ("prepay_50", "50"):
+            return 50, True
+        if m in ("prepay_100", "100"):
+            return 100, True
+    if "is_prepay" in body or "payment_percent" in body:
+        is_prepay = bool(body.get("is_prepay", True))
+        pct = int(float(body.get("payment_percent", 100)))
+        if not is_prepay:
+            return 0, False
+        if pct in (25, 50, 100):
+            return pct, True
+        return 100, True
+    return 100, True
+
+
 class WorkCreate(BaseModel):
     title: str = Field(..., min_length=1, max_length=500)
 
@@ -120,28 +144,34 @@ def api_delete_work(work_id: int, db: Session = Depends(get_db)):
 
 @app.post("/api/generate")
 async def api_generate(request: Request):
-    """Принимает JSON от n8n Create Contract Tool. Тело может быть любым dict с полями contract_number, doc_date, location, total_cost, work_list, customer."""
+    """Принимает JSON: contract_number, doc_date, total_cost, work_list, customer; опционально payment_mode; work_days — число рабочих дней для п.4 (срок выполнения работ)."""
     try:
         body = await request.json()
         if not isinstance(body, dict):
             raise HTTPException(status_code=400, detail="Body must be JSON object")
         contract_number = str(body.get("contract_number") or "1").strip()
         doc_date = str(body.get("doc_date") or "09.02.2026").strip()
-        location = str(body.get("location") or "г. Минск").strip()
         total_cost = float(body.get("total_cost", 500))
         work_list = _work_list_to_list(body.get("work_list"))
         customer_dict = _norm_customer(body.get("customer"))
         act_date = doc_date
+        payment_percent, is_prepay = _parse_payment(body)
+        raw_wd = body.get("work_days", 7)
+        try:
+            work_days = int(float(raw_wd))
+        except (TypeError, ValueError):
+            work_days = 7
+        work_days = max(1, min(work_days, 365))
 
         path_contract = generate_contract(
             customer=customer_dict,
             work_list=work_list,
             contract_number=contract_number,
             doc_date=doc_date,
-            location=location,
             total_cost=total_cost,
-            payment_percent=100,
-            is_prepay=True,
+            payment_percent=payment_percent,
+            is_prepay=is_prepay,
+            work_days=work_days,
             save_dir=OUTPUT_DIR,
         )
         path_act = generate_act(

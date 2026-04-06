@@ -23,7 +23,6 @@ def main():
     contract_number = "1"
     doc_date = "08.02.2025"
     act_date = "15.02.2025"
-    location = "г. Минск, ул. Примерная, д. 1"
     work_list = [
         "Консультационные услуги",
         "Подготовка документов",
@@ -38,7 +37,6 @@ def main():
         work_list=work_list,
         contract_number=contract_number,
         doc_date=doc_date,
-        location=location,
         total_cost=total_cost,
         payment_percent=100,
         is_prepay=True,

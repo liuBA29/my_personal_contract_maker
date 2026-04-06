@@ -21,5 +21,3 @@ BANK_DATA = os.getenv("BANK_DATA", "").replace("\\n", "\n").strip()
 
 # Папка, куда сохранять сгенерированные договоры и акты
 OUTPUT_DIR = BASE_DIR / "output"
-# Папка с шаблонами .docx (образцы договора и акта)
-TEMPLATES_DIR = BASE_DIR / "templates"

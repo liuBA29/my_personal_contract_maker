@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Договор и акт — генератор</title>
-  <link rel="stylesheet" href="/static/css/style.css?v=5">
+  <link rel="stylesheet" href="/static/css/style.css?v=8">
 </head>
 <body>
   <div class="wrap">
@@ -23,15 +23,25 @@
             <input type="text" name="doc_date" placeholder="09.02.2026">
           </div>
         </div>
-        <div class="row2">
-          <div>
-            <label>Место заключения</label>
-            <input type="text" name="location" value="г. Минск" placeholder="г. Минск">
+        <div>
+          <label>Сумма (руб)</label>
+          <input type="number" name="total_cost" value="500" min="0" step="0.01" placeholder="500">
+        </div>
+
+        <fieldset class="payment-fieldset">
+          <legend class="payment-legend">Условия оплаты</legend>
+          <div class="payment-options">
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_25"> Предоплата 25%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_50"> Предоплата 50%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="prepay_100" checked> Предоплата 100%</label>
+            <label class="payment-option"><input type="radio" name="payment_mode" value="postpay"> Постоплата (по акту)</label>
           </div>
-          <div>
-            <label>Сумма (руб)</label>
-            <input type="number" name="total_cost" value="500" min="0" step="0.01" placeholder="500">
-          </div>
+        </fieldset>
+
+        <div class="completion-block">
+          <label for="work_days">Срок выполнения работ, рабочих дней (п. 4 договора)</label>
+          <input type="number" name="work_days" id="work_days" value="7" min="1" max="365" step="1" inputmode="numeric">
+          <p class="field-hint">Укажи только число дней: в договор подставится формулировка (предоплата — от поступления предоплаты; постоплата — от подписания договора и про акт / мотивированный отказ).</p>
         </div>
 
         <h3 class="subsection-title">Перечень работ</h3>
@@ -269,8 +279,9 @@
       const body = {
         contract_number: fd.get('contract_number') || '1',
         doc_date: fd.get('doc_date') || '',
-        location: fd.get('location') || 'г. Минск',
         total_cost: parseFloat(fd.get('total_cost')) || 500,
+        payment_mode: fd.get('payment_mode') || 'prepay_100',
+        work_days: parseInt(fd.get('work_days'), 10) || 7,
         work_list: workListFromCatalog() || 'Услуги по договору',
         customer
       };

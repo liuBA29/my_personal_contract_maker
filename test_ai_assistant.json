@@ -112,7 +112,7 @@
         "url": "http://localhost:8000/api/generate",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={\n  \"contract_number\": \"1\",\n  \"doc_date\": \"09.02.2026\",\n  \"location\": \"г. Минск\",\n  \"total_cost\": 500,\n  \"work_list\": \"Консультационные услуги; Подготовка документов\",\n  \"customer\": {\n    \"org_name\": \"{{ $fromAI('company_name', 'Full name of customer company, e.g. ООО Ромашка', 'string') }}\",\n    \"rep_position\": \"директора\",\n    \"rep_name\": \"Иванов Иван Иванович\",\n    \"basis\": \"Устава\",\n    \"short_name\": \"И.И. Иванов\",\n    \"table_name\": \"\",\n    \"address\": \"г. Минск\",\n    \"unp\": \"\",\n    \"okpo\": \"\",\n    \"iban\": \"\"\n  }\n}",
+        "jsonBody": "={\n  \"contract_number\": \"1\",\n  \"doc_date\": \"09.02.2026\",\n  \"payment_mode\": \"prepay_100\",\n  \"total_cost\": 500,\n  \"work_list\": \"Консультационные услуги; Подготовка документов\",\n  \"customer\": {\n    \"org_name\": \"{{ $fromAI('company_name', 'Full name of customer company, e.g. ООО Ромашка', 'string') }}\",\n    \"rep_position\": \"директора\",\n    \"rep_name\": \"Иванов Иван Иванович\",\n    \"basis\": \"Устава\",\n    \"short_name\": \"И.И. Иванов\",\n    \"table_name\": \"\",\n    \"address\": \"г. Минск\",\n    \"unp\": \"\",\n    \"okpo\": \"\",\n    \"iban\": \"\"\n  }\n}",
         "options": {}
       },
       "id": "a7b8c9d0-1234-5678-90ab-contracttool01",
